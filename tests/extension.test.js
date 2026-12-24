@@ -46,9 +46,40 @@ for (const event of ['alarm', 'startup', 'installed']) {
   });
 }
 
-test('version 4 everywhere', () => {
-  assert.match(read('app/App.swift'), /^let VERSION = 4$/m);
-  assert.strictEqual(JSON.parse(read('extension/manifest.json')).version, '4');
+// popup.js run for real, with a fake host and a fake page: the elements are the ids popup.html really has
+async function popup(status) {
+  const ids = [...read('extension/popup.html').matchAll(/id="([^"]+)"/g)].map(m => m[1]);
+  const els = Object.fromEntries(ids.map(i => [i, { textContent: '', style: {} }]));
+  vm.runInNewContext(read('extension/popup.js'), {
+    document: { getElementById: i => els[i] || null, createElement: () => ({ appendChild() {} }) },
+    fetch: async () => { if (!status) throw new Error('gone'); return { json: async () => status }; },
+    chrome: { storage: { local: { set() {} } }, tabs: { query() {} }, runtime: { getManifest: () => ({ version: '5' }) } },
+    setInterval() {},
+  });
+  await new Promise(r => setTimeout(r, 10));
+  return els;
+}
+const host = gain => ({ on: false, error: '', chain: [], levels: { in: -90, inRms: -90, out: -90, outRms: -90 }, gain });
+
+test('the popup shows INPUT GAIN and OUTPUT GAIN from /status', async () => {
+  const e = await popup(host({ input: -1, output: 5.5 }));
+  assert.strictEqual(e.gi?.textContent, 'INPUT GAIN -1.0 dB');
+  assert.strictEqual(e.go?.textContent, 'OUTPUT GAIN +5.5 dB');
+});
+
+test('host gone: the popup shows no old gain', async () => {
+  const e = await popup(null);
+  assert.strictEqual(e.gi?.textContent, 'INPUT GAIN -');
+  assert.strictEqual(e.go?.textContent, 'OUTPUT GAIN -');
+});
+
+test('the popup shows its own version', async () => {
+  assert.strictEqual((await popup(null)).ver?.textContent, 'v5');
+});
+
+test('version 5 everywhere', () => {
+  assert.match(read('app/App.swift'), /^let VERSION = 5$/m);
+  assert.strictEqual(JSON.parse(read('extension/manifest.json')).version, '5');
 });
 
 test('the workflow refuses to replace an existing release', () => {

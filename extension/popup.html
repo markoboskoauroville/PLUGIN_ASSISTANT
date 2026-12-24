@@ -25,12 +25,14 @@ button:disabled{color:var(--mut);cursor:default}
 #res div{padding:5px 6px;cursor:pointer}#res div:hover{background:var(--line)}
 footer{text-align:center;color:var(--mut);font-size:11px;padding:8px}
 </style></head><body>
-<div class="row"><h1>Plugin Assistant (Mantra)</h1><button id="onoff" disabled>ON</button><span class="mut">v2</span></div>
+<div class="row"><h1>Plugin Assistant (Mantra)</h1><button id="onoff" disabled>ON</button><span class="mut" id="ver"></span></div>
 <div id="status" class="mut">looking for the host...</div>
 <div class="mut" style="padding:4px 14px 0">IN</div><div class="meter"><i id="mi"></i><u id="pi"></u></div>
+<div class="mut" id="gi" style="padding:0 14px 4px">INPUT GAIN -</div>
 <div id="chain"></div>
 <div id="add"><button id="addb">+ ADD PLUG-IN</button><div id="addbox" hidden><input id="q" placeholder="Search plug-ins"><div id="res"></div></div></div>
 <div class="mut" style="padding:0 14px">OUT</div><div class="meter"><i id="mo"></i><u id="po"></u></div>
+<div class="mut" id="go" style="padding:0 14px 4px">OUTPUT GAIN -</div>
 <div class="row"><button id="site">ENABLE ON THIS SITE</button><span class="mut" id="siteinfo"></span></div>
 <footer>© 2026 Mantra Productions</footer>
 <script src="popup.js"></script></body></html>

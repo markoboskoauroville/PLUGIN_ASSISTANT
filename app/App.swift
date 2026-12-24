@@ -1,15 +1,20 @@
 import SwiftUI
 import AppKit
 
-let VERSION = 4
+let VERSION = 5
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
-        Task { @MainActor in Store.shared.startServer() }
+        Task { @MainActor in
+            Store.shared.startServer()
+            Updater.shared.idle = { MainActor.assumeIsolated { !Store.shared.on } }
+            Updater.shared.checkAtStart()
+        }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { false }
     func applicationWillTerminate(_ n: Notification) {
         MainActor.assumeIsolated { Store.shared.rack.stop() }
+        Updater.shared.installOnQuit()
     }
 }
 

@@ -9,6 +9,13 @@ async function api(path, body) {
 }
 const pct = db => Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + '%';
 
+// read only: the gains are set in the app
+function drawGains(g) {
+  const db = v => typeof v === 'number' ? (v > 0 ? '+' : '') + v.toFixed(1) + ' dB' : '-';
+  $('gi').textContent = 'INPUT GAIN ' + db(g && g.input); $('go').textContent = 'OUTPUT GAIN ' + db(g && g.output);
+}
+$('ver').textContent = 'v' + chrome.runtime.getManifest().version;
+
 function drawChain() {
   const c = $('chain'); c.textContent = '';
   (st.chain || []).forEach((s, i) => {
@@ -34,6 +41,7 @@ async function poll() {
     const s = await api('/status');
     const first = !st; const prev = st && JSON.stringify(st.chain);
     st = s;
+    drawGains(s.gain);
     $('onoff').disabled = false; $('onoff').textContent = s.on ? 'OFF' : 'ON';
     $('status').className = s.error ? 'bad' : 'mut';
     $('status').textContent = s.error || (s.on ? `ON: ${s.input} to ${s.output}, ${s.latencyMs} ms` : 'host ready, OFF');
@@ -42,7 +50,7 @@ async function poll() {
     if (first || prev !== JSON.stringify(s.chain)) drawChain();
     chrome.storage.local.set({ on: !!s.on });
   } catch (e) {
-    st = null; $('onoff').disabled = true; $('onoff').textContent = 'ON';
+    st = null; drawGains(); $('onoff').disabled = true; $('onoff').textContent = 'ON';
     $('status').className = 'bad'; $('status').textContent = 'host not running: open Plugin Assistant (Mantra)';
     $('chain').textContent = ''; chrome.storage.local.set({ on: false });
   }

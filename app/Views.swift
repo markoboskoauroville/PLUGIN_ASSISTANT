@@ -26,6 +26,26 @@ struct StepButton: View {
     }
 }
 
+/// ON or OFF: the active state is green, the other white. No focus ring: it reads as "selected".
+struct Power: View {
+    let word: String
+    let active: Bool
+    let action: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    static let green = Color(.sRGB, red: 0x33 / 255.0, green: 0xD1 / 255.0, blue: 0x7A / 255.0)
+    var body: some View {
+        Button { if !active { action() } } label: {
+            Text(word).font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(active ? Power.green : (scheme == .dark ? Color.white : Color.black))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .accessibilityLabel(word)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
 /// One thin horizontal line: RMS fill, a short peak-hold tick; green, amber above -12, red above -3.
 struct VU: View {
     let peak: Float
@@ -108,15 +128,18 @@ struct ContentView: View {
     @EnvironmentObject var s: Store
     @State private var adding = false
     @State private var presetName = ""
+    @ObservedObject private var up = Updater.shared
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
                 Text("Plugin Assistant (Mantra)").font(.system(size: 15, weight: .semibold))
                 Spacer()
-                StepButton(n: nil, word: "ON", enabled: !s.on) { s.turnOn() }
-                StepButton(n: nil, word: "OFF", enabled: s.on) { s.turnOff() }
-                Text("v\(VERSION)").font(.caption).foregroundStyle(.secondary)
+                Power(word: "ON", active: s.on) { _ = s.turnOn() }
+                Power(word: "OFF", active: !s.on) { s.turnOff() }
+                if !up.status.isEmpty { Text(up.status).font(.caption).foregroundStyle(.secondary) }
+                Button("v\(VERSION)") { up.checkAtStart(delay: 0, manual: true) }
+                    .buttonStyle(.plain).focusable(false).font(.caption).foregroundStyle(.secondary).help("Update")
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
             Divider()
