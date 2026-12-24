@@ -232,6 +232,42 @@ final class Rack {
         engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
     }
 
+    /// file in, file out through the same wiring as live, without any device (the CI test). The engine stays in manual mode.
+    func renderOffline(_ input: AVAudioPCMBuffer) throws -> AVAudioPCMBuffer {
+        engine.stop()
+        let fmt = input.format
+        let total = Int(input.frameLength)
+        try engine.enableManualRenderingMode(.offline, format: fmt, maximumFrameCount: 512)
+        guard let chunk = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: 4096),
+              let block = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: 512),
+              let out = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: input.frameLength) else { throw RackErr.msg("no buffer") }
+        var pos = 0
+        let ok = engine.inputNode.setManualRenderingInputPCMFormat(fmt) { n in
+            chunk.frameLength = n
+            for c in 0..<Int(fmt.channelCount) {
+                for i in 0..<Int(n) { chunk.floatChannelData![c][i] = pos + i < total ? input.floatChannelData![c][pos + i] : 0 }
+            }
+            pos += Int(n)
+            return chunk.audioBufferList
+        }
+        if !ok { throw RackErr.msg("no manual input") }
+        wire()
+        engine.prepare()
+        try engine.start()
+        defer { engine.stop() }
+        var done = 0
+        while done < total {
+            let n = AVAudioFrameCount(min(512, total - done))
+            guard try engine.renderOffline(n, to: block) == .success else { throw RackErr.msg("offline render failed") }
+            for c in 0..<Int(fmt.channelCount) {
+                for i in 0..<Int(block.frameLength) { out.floatChannelData![c][done + i] = block.floatChannelData![c][i] }
+            }
+            done += Int(block.frameLength)
+        }
+        out.frameLength = input.frameLength
+        return out
+    }
+
     private func setDevice(_ n: AVAudioIONode, _ id: AudioDeviceID) throws {
         guard let au = n.audioUnit else { throw RackErr.msg("no audio unit on the device node") }
         var d = id

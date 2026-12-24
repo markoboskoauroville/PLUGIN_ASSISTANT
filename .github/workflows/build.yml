@@ -16,6 +16,10 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Test (the rack offline, no sound device)
+        run: |
+          swiftc -swift-version 5 -parse-as-library -o "$RUNNER_TEMP/gaintest" app/Rack.swift app/Store.swift app/Http.swift tests/offline/GainTest.swift
+          "$RUNNER_TEMP/gaintest"
       - name: Build
         run: SIGN=- NO_INSTALL=1 ./build.sh
       - name: Pack

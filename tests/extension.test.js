@@ -46,9 +46,9 @@ for (const event of ['alarm', 'startup', 'installed']) {
   });
 }
 
-test('version 3 everywhere', () => {
-  assert.match(read('app/App.swift'), /^let VERSION = 3$/m);
-  assert.strictEqual(JSON.parse(read('extension/manifest.json')).version, '3');
+test('version 4 everywhere', () => {
+  assert.match(read('app/App.swift'), /^let VERSION = 4$/m);
+  assert.strictEqual(JSON.parse(read('extension/manifest.json')).version, '4');
 });
 
 test('the workflow refuses to replace an existing release', () => {
