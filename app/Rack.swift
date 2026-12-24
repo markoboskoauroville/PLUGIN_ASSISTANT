@@ -236,12 +236,14 @@ final class Rack {
     func renderOffline(_ input: AVAudioPCMBuffer) throws -> AVAudioPCMBuffer {
         engine.stop()
         let fmt = input.format
+        NSLog("offline: enable")
         let total = Int(input.frameLength)
         try engine.enableManualRenderingMode(.offline, format: fmt, maximumFrameCount: 512)
         guard let chunk = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: 4096),
               let block = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: 512),
               let out = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: input.frameLength) else { throw RackErr.msg("no buffer") }
         var pos = 0
+        NSLog("offline: input node")
         let ok = engine.inputNode.setManualRenderingInputPCMFormat(fmt) { n in
             chunk.frameLength = n
             for c in 0..<Int(fmt.channelCount) {
@@ -251,9 +253,12 @@ final class Rack {
             return chunk.audioBufferList
         }
         if !ok { throw RackErr.msg("no manual input") }
+        NSLog("offline: wire")
         wire()
+        NSLog("offline: start")
         engine.prepare()
         try engine.start()
+        NSLog("offline: render")
         defer { engine.stop() }
         var done = 0
         while done < total {

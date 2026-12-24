@@ -17,6 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Test (the rack offline, no sound device)
+        timeout-minutes: 6
         run: |
           swiftc -swift-version 5 -parse-as-library -o "$RUNNER_TEMP/gaintest" app/Rack.swift app/Store.swift app/Http.swift tests/offline/GainTest.swift
           "$RUNNER_TEMP/gaintest"

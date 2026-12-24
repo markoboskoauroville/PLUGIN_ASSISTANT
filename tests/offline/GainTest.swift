@@ -33,6 +33,11 @@ struct GainTest {
         return SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined()
     }
 
+    static func shell(_ tool: String, _ args: String...) -> Int32 {
+        let p = Process(); p.executableURL = URL(fileURLWithPath: tool); p.arguments = args
+        try? p.run(); p.waitUntilExit(); return p.terminationStatus
+    }
+
     @MainActor
     static func call(_ m: String, _ p: String, _ body: [String: Any] = [:]) async -> (Int, [String: Any]) {
         let (code, data) = await Store.shared.route(m, p, (try? JSONSerialization.data(withJSONObject: body)) ?? Data())
@@ -47,8 +52,14 @@ struct GainTest {
     @MainActor
     static func main() async throws {
         guard ProcessInfo.processInfo.environment["CI"] != nil else { print("CI only: it writes presets"); exit(2) }
+        setvbuf(stdout, nil, _IONBF, 0)
+        // a hang is a failure that says where it stopped
+        DispatchQueue.global().asyncAfter(deadline: .now() + 90) { print("FAIL hung after the last mark above"); _ = shell("/usr/bin/sample", "\(getpid())", "2"); exit(3) }
+        print("mark: start")
         let s = Store.shared
+        print("mark: store")
         await s.restoreLast()
+        print("mark: restored")
         let t = tone()
         let ref = level(t).0
         func render() throws -> AVAudioPCMBuffer { try s.rack.renderOffline(t) }
