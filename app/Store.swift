@@ -33,6 +33,8 @@ final class Store: ObservableObject {
     private var inHoldAt = Date.distantPast
     private var outHoldAt = Date.distantPast
     @Published var latency: Double = 0
+    @Published var inputGain = 0.0
+    @Published var outputGain = 0.0
     @Published var port = 0
     @Published var presets: [String] = []
     @Published var plugins: [PluginInfo] = []
@@ -167,7 +169,21 @@ final class Store: ObservableObject {
         syncChain()
     }
 
+    private func applyGains(_ input: Double, _ output: Double) {
+        rack.setGains(input: input, output: output)
+        inputGain = rack.inputGain
+        outputGain = rack.outputGain
+    }
+    func setGain(input: Double? = nil, output: Double? = nil) {
+        applyGains(input ?? rack.inputGain, output ?? rack.outputGain)
+        saveLast()
+    }
+
     // presets
+    /// what a preset and the autosave hold
+    private func state() -> [String: Any] {
+        ["chain": rack.snapshot(), "gain": ["input": rack.inputGain, "output": rack.outputGain]]
+    }
     func safe(_ n: String) -> String { String(n.filter { $0.isLetter || $0.isNumber || $0 == " " || $0 == "-" || $0 == "_" }.prefix(60)) }
     func refreshPresets() {
         let f = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
@@ -176,7 +192,7 @@ final class Store: ObservableObject {
     func savePreset(_ name: String) -> Bool {
         let n = safe(name)
         if n.isEmpty { return false }
-        guard let data = try? JSONSerialization.data(withJSONObject: ["chain": rack.snapshot()], options: [.prettyPrinted]) else { return false }
+        guard let data = try? JSONSerialization.data(withJSONObject: state(), options: [.prettyPrinted]) else { return false }
         let ok = (try? data.write(to: dir.appendingPathComponent("\(n).json"))) != nil
         refreshPresets()
         return ok
@@ -186,6 +202,8 @@ final class Store: ObservableObject {
         guard let data = try? Data(contentsOf: dir.appendingPathComponent(n)),
               let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = o["chain"] as? [[String: Any]] else { return nil }
+        let gain = o["gain"] as? [String: Double]   // none in a preset from v3: 0 dB, as it sounded
+        applyGains(gain?["input"] ?? 0, gain?["output"] ?? 0)
         let errs = await rack.restore(items)
         syncChain()
         return errs
@@ -193,7 +211,7 @@ final class Store: ObservableObject {
     private var saving = true
     func saveLast() {
         if saving { return }
-        if let data = try? JSONSerialization.data(withJSONObject: ["chain": rack.snapshot()]) { try? data.write(to: dir.appendingPathComponent("_last.json")) }
+        if let data = try? JSONSerialization.data(withJSONObject: state()) { try? data.write(to: dir.appendingPathComponent("_last.json")) }
     }
     func restoreLast() async {
         _ = await loadPreset("", file: "_last.json")
@@ -207,6 +225,7 @@ final class Store: ObservableObject {
             "on": on, "error": error,
             "input": dev(inputUID)?.name ?? "", "output": dev(outputUID)?.name ?? "",
             "bufferFrames": Int(frames),
+            "gain": ["input": rack.inputGain, "output": rack.outputGain],
             "latencyMs": (latency * 10).rounded() / 10,
             "levels": ["in": Double(rack.meter.inPeak), "inRms": Double(rack.meter.inRms), "out": Double(rack.meter.outPeak), "outRms": Double(rack.meter.outRms)],
             "chain": chain.map { ["id": $0.id, "plugin": $0.plugin, "name": $0.name, "manufacturer": $0.manufacturer, "bypass": $0.bypass] as [String: Any] }
@@ -233,6 +252,11 @@ final class Store: ObservableObject {
         case ("POST", "/device"):
             if let i = b["input"] as? String { setInput(i) }
             if let o = b["output"] as? String { setOutput(o) }
+            return J(status())
+        case ("POST", "/gain"):
+            let i = b["input"] as? Double, o = b["output"] as? Double
+            if i == nil && o == nil { return J(["ok": false, "error": "input and/or output, in dB"], 400) }
+            setGain(input: i, output: o)
             return J(status())
         case ("POST", "/chain"):
             let action = b["action"] as? String ?? ""

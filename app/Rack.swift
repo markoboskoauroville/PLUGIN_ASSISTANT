@@ -84,6 +84,7 @@ final class Meter: @unchecked Sendable {
     var inRms: Float = -90
     var outPeak: Float = -90
     var outRms: Float = -90
+    var inGain: Float = 0   // for the OFF monitor: the input meter reads after the input gain, ON or OFF
     static func levels(_ b: AVAudioPCMBuffer) -> (Float, Float) {
         guard let ch = b.floatChannelData else { return (-90, -90) }
         var m: Float = 0
@@ -114,6 +115,12 @@ final class Rack {
     let head = AVAudioMixerNode()
     let tail = AVAudioMixerNode()
     let meter = Meter()
+    // input gain before the first plug-in, output gain after the last. One EQ reaches +24 dB only: two halves each.
+    static let gainLimit = 40.0
+    private let gainIn = [AVAudioUnitEQ(numberOfBands: 1), AVAudioUnitEQ(numberOfBands: 1)]
+    private let gainOut = [AVAudioUnitEQ(numberOfBands: 1), AVAudioUnitEQ(numberOfBands: 1)]
+    private(set) var inputGain = 0.0
+    private(set) var outputGain = 0.0
     var slots: [Slot] = []
     var windows: [String: NSWindow] = [:]
     private(set) var running = false
@@ -122,6 +129,19 @@ final class Rack {
     init() {
         engine.attach(head)
         engine.attach(tail)
+        for g in gainIn + gainOut { engine.attach(g) }
+        setGains(input: 0, output: 0)
+    }
+
+    /// dB, clamped to -40...40 in steps of 0.1. At 0 the units are bypassed: the samples pass untouched.
+    func setGains(input: Double, output: Double) {
+        func fit(_ v: Double) -> Double { (min(Rack.gainLimit, max(-Rack.gainLimit, v)) * 10).rounded() / 10 + 0.0 }
+        inputGain = fit(input)
+        outputGain = fit(output)
+        for (units, db) in [(gainIn, inputGain), (gainOut, outputGain)] {
+            for u in units { u.globalGain = Float(db / 2); u.bypass = db == 0 }
+        }
+        meter.inGain = Float(inputGain)
     }
 
     static func hex(_ v: UInt32) -> String { String(format: "%08x", v) }
@@ -215,6 +235,7 @@ final class Rack {
     private func wire() {
         engine.disconnectNodeOutput(engine.inputNode)
         engine.disconnectNodeOutput(head)
+        for g in gainIn + gainOut { engine.disconnectNodeOutput(g) }
         for s in slots { engine.disconnectNodeOutput(s.unit) }
         engine.disconnectNodeOutput(tail)
         let inFmt = engine.inputNode.outputFormat(forBus: 0)
@@ -222,11 +243,13 @@ final class Rack {
         guard let st = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 2) else { return }
         if inFmt.channelCount > 0 { engine.connect(engine.inputNode, to: head, format: inFmt) }
         var prev: AVAudioNode = head
+        for g in gainIn { engine.connect(prev, to: g, format: st); prev = g }
         for s in slots {
             if s.unit.engine == nil { engine.attach(s.unit) }
             engine.connect(prev, to: s.unit, format: st)
             prev = s.unit
         }
+        for g in gainOut { engine.connect(prev, to: g, format: st); prev = g }
         engine.connect(prev, to: tail, format: st)
         engine.connect(tail, to: engine.mainMixerNode, format: st)
         engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
@@ -236,14 +259,12 @@ final class Rack {
     func renderOffline(_ input: AVAudioPCMBuffer) throws -> AVAudioPCMBuffer {
         engine.stop()
         let fmt = input.format
-        NSLog("offline: enable")
         let total = Int(input.frameLength)
         try engine.enableManualRenderingMode(.offline, format: fmt, maximumFrameCount: 512)
         guard let chunk = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: 4096),
               let block = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: 512),
               let out = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: input.frameLength) else { throw RackErr.msg("no buffer") }
         var pos = 0
-        NSLog("offline: input node")
         let ok = engine.inputNode.setManualRenderingInputPCMFormat(fmt) { n in
             chunk.frameLength = n
             for c in 0..<Int(fmt.channelCount) {
@@ -253,12 +274,9 @@ final class Rack {
             return chunk.audioBufferList
         }
         if !ok { throw RackErr.msg("no manual input") }
-        NSLog("offline: wire")
         wire()
-        NSLog("offline: start")
         engine.prepare()
         try engine.start()
-        NSLog("offline: render")
         defer { engine.stop() }
         var done = 0
         while done < total {
@@ -311,7 +329,7 @@ final class Rack {
             let f = e.inputNode.outputFormat(forBus: 0)
             if f.channelCount == 0 { return }
             let m = meter
-            e.inputNode.installTap(onBus: 0, bufferSize: 1024, format: f) { b, _ in let l = Meter.levels(b); m.inPeak = l.0; m.inRms = l.1 }
+            e.inputNode.installTap(onBus: 0, bufferSize: 1024, format: f) { b, _ in let l = Meter.levels(b); m.inPeak = l.0 + m.inGain; m.inRms = l.1 + m.inGain }
             e.prepare()
             try e.start()
             monitor = e
@@ -324,7 +342,7 @@ final class Rack {
     }
 
     func stop() {
-        head.removeTap(onBus: 0)
+        gainIn[1].removeTap(onBus: 0)
         tail.removeTap(onBus: 0)
         if engine.isRunning { engine.stop() }
         running = false
@@ -332,10 +350,11 @@ final class Rack {
     }
 
     private func taps() {
-        head.removeTap(onBus: 0)
+        let after = gainIn[1]
+        after.removeTap(onBus: 0)
         tail.removeTap(onBus: 0)
         let m = meter
-        head.installTap(onBus: 0, bufferSize: 512, format: head.outputFormat(forBus: 0)) { b, _ in let l = Meter.levels(b); m.inPeak = l.0; m.inRms = l.1 }
+        after.installTap(onBus: 0, bufferSize: 512, format: after.outputFormat(forBus: 0)) { b, _ in let l = Meter.levels(b); m.inPeak = l.0; m.inRms = l.1 }
         tail.installTap(onBus: 0, bufferSize: 512, format: tail.outputFormat(forBus: 0)) { b, _ in let l = Meter.levels(b); m.outPeak = l.0; m.outRms = l.1 }
     }
 

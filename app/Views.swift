@@ -47,6 +47,23 @@ struct VU: View {
     }
 }
 
+/// A gain in dB: - and + move 1 dB, the field takes any tenth.
+struct Gain: View {
+    let label: String
+    let value: Double
+    let set: (Double) -> Void
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(label).font(.caption).foregroundStyle(.secondary).frame(width: 90, alignment: .leading)
+            StepButton(n: nil, word: "−", enabled: value > -Rack.gainLimit) { set(value - 1) }
+            TextField(label, value: Binding(get: { value }, set: { set($0) }), format: .number.precision(.fractionLength(1)))
+                .textFieldStyle(.roundedBorder).labelsHidden().multilineTextAlignment(.trailing).frame(width: 64)
+            StepButton(n: nil, word: "+", enabled: value < Rack.gainLimit) { set(value + 1) }
+            Text("dB").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct Cell: View {
     let label: String
     let value: String
@@ -121,6 +138,7 @@ struct ContentView: View {
                         }.labelsHidden().frame(maxWidth: 260)
                             VU(peak: s.inPeak, rms: s.inRms, hold: s.inHold).frame(minWidth: 80)
                         }
+                        Gain(label: "INPUT GAIN", value: s.inputGain) { s.setGain(input: $0) }
                     }
                     Divider()
                     VStack(alignment: .leading, spacing: 8) {
@@ -154,6 +172,7 @@ struct ContentView: View {
                         }.labelsHidden().frame(maxWidth: 260)
                             VU(peak: s.outPeak, rms: s.outRms, hold: s.outHold).frame(minWidth: 80)
                         }
+                        Gain(label: "OUTPUT GAIN", value: s.outputGain) { s.setGain(output: $0) }
                     }
                     Divider()
                     VStack(alignment: .leading, spacing: 6) {
