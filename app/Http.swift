@@ -70,7 +70,7 @@ final class Http: @unchecked Sendable {
     static func send(_ c: NWConnection, _ code: Int, _ body: Data, _ origin: String) {
         let text = [200: "OK", 202: "Accepted", 204: "No Content", 400: "Bad Request", 404: "Not Found", 409: "Conflict"][code] ?? "Error"
         var cors = ""
-        if origin.hasPrefix("chrome-extension://") || origin == "https://mpa-academy.pages.dev" {
+        if origin.hasPrefix("chrome-extension://") || origin == "https://mpa.markobosko.org" || origin == "https://mpa-academy.pages.dev" {
             cors = "Access-Control-Allow-Origin: \(origin)\r\nVary: Origin\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Allow-Private-Network: true\r\n"
         }
         var out = Data("HTTP/1.1 \(code) \(text)\r\nContent-Type: application/json; charset=utf-8\r\n\(cors)Content-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8)

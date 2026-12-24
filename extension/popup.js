@@ -73,7 +73,7 @@ chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
   const t = tabs[0]; if (!t || !t.url || !/^https?:/.test(t.url)) { $('site').disabled = true; return; }
   const origin = new URL(t.url).origin + '/*';
   $('siteinfo').textContent = new URL(t.url).host;
-  if (/mpa-academy\.pages\.dev/.test(t.url)) { $('site').disabled = true; $('site').textContent = 'ALWAYS ON HERE'; return; }
+  if (/^https:\/\/(mpa\.markobosko\.org|mpa-academy\.pages\.dev)\//.test(t.url)) { $('site').disabled = true; $('site').textContent = 'ALWAYS ON HERE'; return; }
   $('site').onclick = async () => {
     const ok = await chrome.permissions.request({ origins: [origin] });
     if (!ok) return;

@@ -27,5 +27,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=$(sed -n 's/^let VERSION = \([0-9]*\)/\1/p' "$VERSION_FILE")
-          if gh release view "v$V" >/dev/null 2>&1; then gh release upload "v$V" build/app.zip build/plugin-assistant-extension.zip --clobber
-          else gh release create "v$V" build/app.zip build/plugin-assistant-extension.zip --target "$GITHUB_SHA" --latest --title "$APP v$V" --notes "$(git log -1 --format=%s)"; fi
+          # a released version is never replaced (F30): raise VERSION, or push with [skip ci]
+          if gh release view "v$V" >/dev/null 2>&1; then echo "::error::release v$V already exists: raise VERSION"; exit 1; fi
+          gh release create "v$V" build/app.zip build/plugin-assistant-extension.zip --target "$GITHUB_SHA" --latest --title "$APP v$V" --notes "$(git log -1 --format=%s)"
