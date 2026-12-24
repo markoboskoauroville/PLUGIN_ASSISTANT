@@ -291,6 +291,22 @@ final class Rack {
         return out
     }
 
+    /// the wired path from the microphone on, as names: what really feeds what (the CI test reads it)
+    func path() -> [String] {
+        var out: [String] = []
+        var node: AVAudioNode = engine.inputNode
+        while out.count < 64, let next = engine.outputConnectionPoints(for: node, outputBus: 0).first?.node {
+            if gainIn.contains(where: { $0 === next }) { out.append("gain in") }
+            else if gainOut.contains(where: { $0 === next }) { out.append("gain out") }
+            else if let s = slots.first(where: { $0.unit === next }) { out.append(s.info.name) }
+            else if next === head { out.append("head") }
+            else if next === tail { out.append("tail") }
+            else { break }
+            node = next
+        }
+        return out
+    }
+
     private func setDevice(_ n: AVAudioIONode, _ id: AudioDeviceID) throws {
         guard let au = n.audioUnit else { throw RackErr.msg("no audio unit on the device node") }
         var d = id

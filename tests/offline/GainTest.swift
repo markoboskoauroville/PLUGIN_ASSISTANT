@@ -83,11 +83,18 @@ struct GainTest {
         let saved = (try? JSONSerialization.jsonObject(with: last) as? [String: Any])?["gain"] as? [String: Double]
         check(saved?["input"] == 6 && saved?["output"] == -3, "the autosaved state keeps both gains")
 
-        // order: +30 into a limiter is held at full scale, then -6. A gain on the wrong side would come out far louder.
+        // order, on the real connections: input gain before the first plug-in, output gain after the last
         let added = await call("POST", "/chain", ["action": "add", "plugin": "AUPeakLimiter"]).0
-        _ = await call("POST", "/gain", ["input": 30, "output": -6])
-        let peak = level(try render()).1
-        check(added == 200 && peak > -9 && peak < -4.5, "input gain before the first plug-in, output gain after the last: peak \(peak) dBFS")
+        let added2 = await call("POST", "/chain", ["action": "add", "plugin": "AULowpass"]).0
+        for (i, o) in [(0.0, 0.0), (6.0, 0.0), (30.0, 0.0), (0.0, -6.0)] {
+            _ = await call("POST", "/gain", ["input": i, "output": o])
+            print("info: with two plug-ins, input \(i) output \(o): peak \(level(try render()).1) dBFS")
+        }
+        _ = try render()
+        let path = s.rack.path()
+        let names = s.rack.slots.map { $0.info.name }
+        check(added == 200 && added2 == 200 && names.count == 2 && path == ["head", "gain in", "gain in"] + names + ["gain out", "gain out", "tail"],
+              "order: \(path)")
 
         print(failed == 0 ? "GREEN" : "RED: \(failed) failed")
         exit(failed == 0 ? 0 : 1)
